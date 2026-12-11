@@ -1,0 +1,1899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <title>SQL Quest — Step 9: Google Sheets Cloud Sync</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    code, pre, textarea.sql-input { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- ==================== AUTH / SIGNUP & CHARACTER SETUP SCREEN ==================== -->
+  <section id="auth-screen" class="flex-1 flex items-center justify-center p-4">
+    <div class="max-w-xl w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white shadow-sm">
+          SQL
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-white">Welcome to SQL Quest</h1>
+          <p class="text-xs text-slate-400">Sign up or log in with your phone number &amp; create your hero</p>
+        </div>
+      </div>
+
+      <!-- Auth Mode Tabs (Sign Up vs Login) -->
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 mb-5 text-xs font-semibold">
+        <button id="auth-tab-signup" type="button" class="py-2 rounded-lg bg-indigo-600 text-white transition">Sign Up</button>
+        <button id="auth-tab-login" type="button" class="py-2 rounded-lg text-slate-400 hover:text-white transition">Log In</button>
+      </div>
+
+      <!-- Step 1: Phone + Name + OTP -->
+      <div id="auth-step-credentials" class="space-y-4">
+        <div id="signup-name-group">
+          <label for="auth-name" class="block text-xs font-semibold text-slate-300 mb-1.5">Your Full Name</label>
+          <input id="auth-name" type="text" placeholder="e.g. Aarav Sharma" class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3.5 py-2.5 text-sm text-white" />
+        </div>
+
+        <div id="signup-email-group">
+          <label for="auth-email" class="block text-xs font-semibold text-slate-300 mb-1.5">Gmail / Email Address</label>
+          <input id="auth-email" type="email" placeholder="e.g. aarav@gmail.com" class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3.5 py-2.5 text-sm text-white" />
+        </div>
+
+        <div>
+          <label for="auth-phone" class="block text-xs font-semibold text-slate-300 mb-1.5">Phone Number</label>
+          <div class="flex gap-2">
+            <input id="auth-phone" type="tel" placeholder="e.g. +91 9876543210" class="flex-1 bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3.5 py-2.5 text-sm text-white" />
+            <button id="send-otp-btn" type="button" class="px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold whitespace-nowrap transition">
+              Send OTP
+            </button>
+          </div>
+        </div>
+
+        <!-- Simulated SMS OTP Notice -->
+        <div id="otp-demo-banner" class="hidden p-3 rounded-lg bg-sky-950/60 border border-sky-700/70 text-xs text-sky-200 flex items-center justify-between gap-2">
+          <span>Demo SMS OTP: <strong id="otp-demo-code" class="text-white tracking-widest font-mono text-sm"></strong></span>
+          <button id="autofill-otp-btn" type="button" class="px-2.5 py-1 rounded bg-sky-700 hover:bg-sky-600 text-white text-[11px] font-semibold">Auto-fill</button>
+        </div>
+
+        <!-- OTP Input -->
+        <div id="otp-input-group" class="hidden space-y-2">
+          <label for="auth-otp" class="block text-xs font-semibold text-slate-300">Enter 6-Digit OTP</label>
+          <div class="flex gap-2">
+            <input id="auth-otp" type="text" maxlength="6" placeholder="6-digit code" class="flex-1 bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3.5 py-2.5 text-sm text-emerald-300 font-mono tracking-widest" />
+            <button id="verify-otp-btn" type="button" class="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold whitespace-nowrap transition">
+              Verify OTP →
+            </button>
+          </div>
+        </div>
+
+        <div id="auth-error" class="hidden p-3 rounded-lg bg-rose-950/60 border border-rose-700 text-xs text-rose-200"></div>
+      </div>
+
+      <!-- Step 2: Character Creator (Shown after OTP verification for Sign Up, or via Edit Profile) -->
+      <div id="auth-step-character" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-white">Customize Your Character</h2>
+          <span class="text-xs text-emerald-400 font-medium">✓ Phone Verified</span>
+        </div>
+
+        <!-- Gender Selection -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Choose Character Type</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="gender-boy-btn" type="button" class="py-2.5 px-3 rounded-xl border border-indigo-500 bg-indigo-950/50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition">
+              <span>👦</span> Boy
+            </button>
+            <button id="gender-girl-btn" type="button" class="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500 text-sm font-semibold flex items-center justify-center gap-2 transition">
+              <span>👧</span> Girl
+            </button>
+          </div>
+        </div>
+
+        <!-- Character Name -->
+        <div>
+          <label for="char-name-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Character Name</label>
+          <input id="char-name-input" type="text" placeholder="e.g. ShadowAarav" class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3.5 py-2.5 text-sm text-white" />
+        </div>
+
+        <!-- Character Profiles Grid -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Select Character Profile</label>
+          <div id="char-profiles-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <button id="finish-signup-btn" type="button" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition shadow-sm">
+          Enter SQL Quest →
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MAIN GAME APP ==================== -->
+  <div id="app-shell" class="hidden flex-1 flex flex-col">
+    <!-- Top Bar -->
+    <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white shadow-sm">
+            SQL
+          </div>
+          <div>
+            <h1 class="font-bold text-base sm:text-lg leading-tight text-white">SQL Quest</h1>
+            <p class="text-xs text-slate-400">Version 9 · Google Sheets Cloud Sync</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Mode Switcher -->
+          <div class="flex bg-slate-800 p-0.5 rounded-lg text-xs font-medium">
+            <button id="mode-mission-btn" type="button" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white transition">Missions</button>
+            <button id="mode-sandbox-btn" type="button" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition">Sandbox</button>
+          </div>
+
+          <div class="flex items-center gap-1.5 bg-slate-800 px-3 py-1.5 rounded-full text-xs font-medium" title="Today's Marks / XP">
+            <span class="text-amber-400">★</span>
+            <span id="xp-display">0 XP</span>
+          </div>
+          <div class="flex items-center gap-1.5 bg-slate-800 px-3 py-1.5 rounded-full text-xs font-medium" title="Consecutive Correct Answers">
+            <span class="text-orange-400">🔥</span>
+            <span id="streak-display">0 Streak</span>
+          </div>
+          <div class="text-xs font-medium bg-indigo-950 text-indigo-300 border border-indigo-800/70 px-3 py-1.5 rounded-full" id="level-badge">
+            Level 1 of 14
+          </div>
+          <button id="leaderboard-btn" type="button" class="text-xs px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/70 border border-amber-700/60 text-amber-200 font-medium transition">
+            🏆 Leaderboard
+          </button>
+          <button id="cheatsheet-btn" type="button" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 transition" title="Toggle SQL Reference">
+            SQL Reference
+          </button>
+          <button id="mute-btn" type="button" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Toggle sound">
+            Sound: On
+          </button>
+          <button id="clear-progress-btn" type="button" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 transition" title="Reset saved XP and completed levels">
+            Reset Progress
+          </button>
+          <button id="admin-log-btn" type="button" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 transition" title="View Admin Signup Notifications">
+            Admin Log
+          </button>
+
+          <!-- Player Profile Pill -->
+          <button id="profile-pill-btn" type="button" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-full text-xs border border-slate-700 transition" title="Edit Character or Log Out">
+            <span id="header-avatar">🧙</span>
+            <span id="header-char-name" class="font-semibold text-white">Player</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Collapsible SQL Reference Drawer -->
+    <section id="cheatsheet-panel" class="hidden border-b border-slate-800 bg-slate-900/95">
+      <div class="max-w-6xl mx-auto px-4 py-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-white">Quick SQL Reference</h2>
+          <button id="close-cheatsheet-btn" type="button" class="text-xs text-slate-400 hover:text-white">Close ✕</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+            <p class="font-semibold text-indigo-400 mb-1">1. Basics</p>
+            <code class="text-emerald-300 block">SELECT col1, col2 FROM tbl;</code>
+            <code class="text-emerald-300 block mt-1">SELECT DISTINCT role FROM tbl;</code>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+            <p class="font-semibold text-amber-400 mb-1">2. Filter &amp; Sort</p>
+            <code class="text-emerald-300 block">WHERE level &gt; 5 AND kingdom = 'Eldoria'</code>
+            <code class="text-emerald-300 block mt-1">ORDER BY level DESC LIMIT 3</code>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+            <p class="font-semibold text-rose-400 mb-1">3. Group &amp; Having</p>
+            <code class="text-emerald-300 block">SELECT kingdom, COUNT(*) AS c FROM heroes</code>
+            <code class="text-emerald-300 block mt-1">GROUP BY kingdom HAVING c &gt;= 2</code>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+            <p class="font-semibold text-purple-400 mb-1">4. Joins</p>
+            <code class="text-emerald-300 block">INNER JOIN kingdoms ON a.k = b.k</code>
+            <code class="text-emerald-300 block mt-1">LEFT JOIN quests ON h.id = q.hero_id</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Content -->
+    <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left Column: Learn + Mission, Badges & Table Reference -->
+      <section class="lg:col-span-5 flex flex-col gap-5">
+        <!-- Mission Card with Learn -> Practice Tabs -->
+        <div id="mission-card" class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3 gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400" id="quest-tier">Beginner · Mission 1</span>
+            <div class="flex gap-1.5 flex-wrap justify-end" id="level-dots"></div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800 mb-4 text-xs font-semibold">
+            <button id="step-learn-btn" type="button" class="py-1.5 px-3 rounded-md bg-indigo-600 text-white transition">
+              1. Learn Concept
+            </button>
+            <button id="step-practice-btn" type="button" class="py-1.5 px-3 rounded-md text-slate-400 hover:text-white transition">
+              2. Practice &amp; Play
+            </button>
+          </div>
+
+          <div id="learn-view" class="space-y-3">
+            <h2 class="text-lg font-bold text-white" id="lesson-concept">Loading...</h2>
+            <p class="text-sm text-slate-300 leading-relaxed" id="lesson-how"></p>
+
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">Command Syntax</p>
+              <code class="text-xs text-emerald-300 block whitespace-pre-wrap" id="lesson-syntax"></code>
+            </div>
+
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-400 mb-1">Example</p>
+              <code class="text-xs text-sky-300 block whitespace-pre-wrap mb-1.5" id="lesson-example-code"></code>
+              <p class="text-xs text-slate-400 leading-relaxed" id="lesson-example-note"></p>
+            </div>
+
+            <button id="start-challenge-btn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition shadow-sm">
+              Got it! Start Practice Challenge →
+            </button>
+          </div>
+
+          <div id="practice-view" class="hidden">
+            <h2 class="text-xl font-bold text-white mb-2" id="quest-title">Loading...</h2>
+            <p class="text-sm text-slate-300 leading-relaxed mb-4" id="quest-desc"></p>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="review-lesson-btn" type="button" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 transition">
+                ← Review Lesson
+              </button>
+              <button id="hint-btn" type="button" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 transition">
+                Show Hint
+              </button>
+              <button id="reset-btn" type="button" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+                Reset Query
+              </button>
+            </div>
+
+            <div id="hint-box" class="hidden mt-3 p-3 rounded-lg bg-amber-950/40 border border-amber-800/50 text-xs text-amber-200 leading-relaxed"></div>
+          </div>
+        </div>
+
+        <!-- Sandbox Info Card -->
+        <div id="sandbox-card" class="hidden bg-slate-900 border border-emerald-800/60 rounded-xl p-5 shadow-sm">
+          <span class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Free-Play Sandbox</span>
+          <h2 class="text-xl font-bold text-white mt-1 mb-2">Experiment Freely</h2>
+          <p class="text-sm text-slate-300 leading-relaxed mb-3">
+            Run any <code class="text-emerald-300">SELECT</code> query against <code class="text-indigo-400">heroes</code>, <code class="text-indigo-400">kingdoms</code>, and <code class="text-indigo-400">quests</code>. Try <code class="text-emerald-300">DISTINCT</code>, <code class="text-emerald-300">WHERE</code>, <code class="text-emerald-300">GROUP BY</code>, <code class="text-emerald-300">HAVING</code>, <code class="text-emerald-300">INNER JOIN</code>, <code class="text-emerald-300">LEFT JOIN</code>, <code class="text-emerald-300">ORDER BY</code>, and <code class="text-emerald-300">LIMIT</code>.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-sample="SELECT * FROM heroes;" class="sandbox-sample text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">All Heroes</button>
+            <button type="button" data-sample="SELECT kingdom, COUNT(*) AS hero_count FROM heroes GROUP BY kingdom;" class="sandbox-sample text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Count by Kingdom</button>
+            <button type="button" data-sample="SELECT DISTINCT role FROM heroes;" class="sandbox-sample text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Unique Roles</button>
+            <button type="button" data-sample="SELECT kingdom, AVG(level) AS avg_level FROM heroes GROUP BY kingdom HAVING avg_level >= 6;" class="sandbox-sample text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Elite Kingdoms</button>
+            <button type="button" data-sample="SELECT heroes.name, kingdoms.ruler FROM heroes INNER JOIN kingdoms ON heroes.kingdom = kingdoms.name;" class="sandbox-sample text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Join Rulers</button>
+            <button type="button" data-sample="SELECT heroes.name, quests.title FROM heroes LEFT JOIN quests ON heroes.id = quests.hero_id;" class="sandbox-sample text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Left Join Quests</button>
+          </div>
+        </div>
+
+        <!-- Achievement Badges -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Achievement Badges</h3>
+            <span id="badge-count" class="text-xs text-slate-400">0 / 4</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2" id="badges-grid"></div>
+        </div>
+
+        <!-- Source Table Preview with Switcher -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3 gap-2">
+            <div class="flex items-center gap-1.5 bg-slate-800 p-0.5 rounded-lg text-xs font-medium">
+              <button id="tab-heroes" type="button" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white transition">heroes</button>
+              <button id="tab-kingdoms" type="button" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition">kingdoms</button>
+              <button id="tab-quests" type="button" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition">quests</button>
+            </div>
+            <span id="source-row-count" class="text-xs text-slate-400">6 rows</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse" id="source-table"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: SQL Editor & Output -->
+      <section class="lg:col-span-7 flex flex-col gap-5">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <label for="sql-input" class="text-sm font-semibold text-slate-200">Your SQL Query</label>
+            <span class="text-xs text-slate-400">Press Ctrl + Enter to run</span>
+          </div>
+          <textarea
+            id="sql-input"
+            rows="4"
+            spellcheck="false"
+            class="sql-input w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg p-3.5 text-sm text-emerald-300 resize-y"
+            placeholder="Write your SQL query here..."
+          ></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <button id="run-btn" type="button" class="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-sm font-semibold transition shadow-sm">
+              Run Query
+            </button>
+            <button id="next-btn" type="button" class="hidden px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition shadow-sm">
+              Next Level →
+            </button>
+          </div>
+        </div>
+
+        <div id="feedback-box" class="hidden rounded-xl p-4 text-sm font-medium border"></div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm flex-1">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-semibold text-slate-200">Query Output</h3>
+            <span id="result-meta" class="text-xs text-slate-400">Run a query to see results</span>
+          </div>
+          <div class="overflow-x-auto" id="result-container">
+            <p class="text-xs text-slate-500 italic">No output yet.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== DAILY LEADERBOARD MODAL ==================== -->
+  <div id="leaderboard-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-lg w-full bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🏆</span>
+          <h2 class="text-lg font-bold text-white">Daily Leaderboard</h2>
+        </div>
+        <button id="close-leaderboard-btn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Close ✕</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-4">
+        Today (<span id="lb-date-label" class="text-slate-200 font-medium"></span>) · All marks automatically reset to <strong class="text-amber-300">0</strong> at the end of every day.
+      </p>
+
+      <div id="leaderboard-list" class="space-y-2 max-h-72 overflow-y-auto mb-4"></div>
+
+      <div class="flex items-center justify-between pt-3 border-t border-slate-800 text-xs">
+        <span class="text-slate-400">Resets daily at midnight</span>
+        <button id="simulate-new-day-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-medium transition">
+          Simulate End-of-Day Reset (0)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PROFILE / CHARACTER MODAL ==================== -->
+  <div id="profile-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-white">Your Hero Profile</h2>
+        <button id="close-profile-btn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Close ✕</button>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex items-center gap-3">
+        <div class="w-12 h-12 rounded-xl bg-indigo-950 border border-indigo-700 flex items-center justify-center text-2xl" id="modal-avatar">🧙</div>
+        <div>
+          <p class="font-bold text-white" id="modal-char-name">Hero</p>
+          <p class="text-xs text-slate-400" id="modal-char-meta">Boy · Arcane Knight</p>
+          <p class="text-xs text-slate-500 mt-0.5" id="modal-phone">+91 ...</p>
+          <p class="text-xs text-slate-500" id="modal-email">...</p>
+        </div>
+      </div>
+
+      <div class="space-y-2.5 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+        <div>
+          <label for="edit-full-name" class="block text-[11px] font-semibold text-slate-400 mb-1">Edit Your Name</label>
+          <input id="edit-full-name" type="text" class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-white" />
+        </div>
+        <div>
+          <label for="edit-char-name" class="block text-[11px] font-semibold text-slate-400 mb-1">Edit Character Name</label>
+          <input id="edit-char-name" type="text" class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-white" />
+        </div>
+        <button id="save-names-btn" type="button" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+          Save Name Changes
+        </button>
+        <p id="profile-save-msg" class="hidden text-[11px] text-emerald-400 text-center">Names updated!</p>
+      </div>
+
+      <div class="flex gap-2">
+        <button id="edit-character-btn" type="button" class="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">
+          Edit Character
+        </button>
+        <button id="logout-btn" type="button" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-rose-200 text-xs font-semibold transition">
+          Log Out
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== ADMIN SIGNUP NOTIFICATIONS MODAL ==================== -->
+  <div id="admin-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-lg w-full bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-white">Admin Signup Notifications</h2>
+          <p class="text-xs text-slate-400">New account details logged for admin email sharing</p>
+        </div>
+        <button id="close-admin-btn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">Close ✕</button>
+      </div>
+
+      <div class="flex gap-2 items-end">
+        <div class="flex-1">
+          <label for="admin-email-input" class="block text-[11px] font-semibold text-slate-400 mb-1">Admin Email Address</label>
+          <input id="admin-email-input" type="email" placeholder="Shaikwajid3625@gmail.com" class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-white" />
+        </div>
+        <button id="save-admin-email-btn" type="button" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">
+          Save Admin Email
+        </button>
+      </div>
+
+      <div class="flex gap-2 items-end">
+        <div class="flex-1">
+          <label for="script-url-input" class="block text-[11px] font-semibold text-slate-400 mb-1">Google Apps Script Web App URL (Optional Free Backend)</label>
+          <input id="script-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-white" />
+        </div>
+        <button id="save-script-url-btn" type="button" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+          Save URL
+        </button>
+      </div>
+      <p id="script-url-status" class="hidden text-[11px] text-emerald-400">Cloud sync URL saved!</p>
+
+      <div id="admin-log-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== 1. CHARACTER PROFILES ====================
+    const CHARACTER_PROFILES = {
+      boy: [
+        { id: 'boy_knight', avatar: '🛡️', title: 'Arcane Knight', bio: 'Master of JOINs & table defense' },
+        { id: 'boy_wizard', avatar: '🧙‍♂️', title: 'Data Wizard', bio: 'Casts GROUP BY & AVG spells' },
+        { id: 'boy_ranger', avatar: '🏹', title: 'Query Ranger', bio: 'Tracks rows with WHERE & LIMIT' }
+      ],
+      girl: [
+        { id: 'girl_mage', avatar: '🧙‍♀️', title: 'Frost Mage', bio: 'Freezes duplicates with DISTINCT' },
+        { id: 'girl_rogue', avatar: '🗡️', title: 'Shadow Rogue', bio: 'Finds missing rows with LEFT JOIN' },
+        { id: 'girl_archer', avatar: '🌟', title: 'Starlight Archer', bio: 'Hits top marks with ORDER BY' }
+      ]
+    };
+
+    // ==================== 2. SAMPLE DATABASE TABLES ====================
+    const TABLES = {
+      heroes: [
+        { id: 1, name: 'Aria', role: 'Mage', level: 8, kingdom: 'Eldoria' },
+        { id: 2, name: 'Bram', role: 'Knight', level: 5, kingdom: 'Valen' },
+        { id: 3, name: 'Cora', role: 'Rogue', level: 9, kingdom: 'Eldoria' },
+        { id: 4, name: 'Dain', role: 'Healer', level: 3, kingdom: 'Solis' },
+        { id: 5, name: 'Elen', role: 'Archer', level: 7, kingdom: 'Valen' },
+        { id: 6, name: 'Finn', role: 'Knight', level: 4, kingdom: 'Solis' }
+      ],
+      kingdoms: [
+        { name: 'Eldoria', region: 'North', ruler: 'Queen Lyra' },
+        { name: 'Valen', region: 'West', ruler: 'Lord Gareth' },
+        { name: 'Solis', region: 'South', ruler: 'High Priestess Mira' }
+      ],
+      quests: [
+        { id: 1, title: 'Dragon Slaying', hero_id: 1, reward: 500 },
+        { id: 2, title: 'Castle Guard', hero_id: 2, reward: 200 },
+        { id: 3, title: 'Shadow Heist', hero_id: 3, reward: 450 },
+        { id: 4, title: 'Forest Patrol', hero_id: 5, reward: 300 }
+      ]
+    };
+
+    // ==================== 3. GAME LEVELS (14 LEVELS) ====================
+    const LEVELS = [
+      {
+        id: 1, tier: 'Beginner',
+        lesson: {
+          concept: 'SELECT * — Reading a Table',
+          howItWorks: 'In SQL, SELECT chooses which columns you want to see, and FROM tells the database which table to read from. Using an asterisk (*) is a shortcut that means "give me every column."',
+          syntax: 'SELECT * FROM table_name;',
+          exampleCode: 'SELECT * FROM kingdoms;',
+          exampleNote: 'Returns all columns (name, region, ruler) and all 3 rows from the kingdoms table.'
+        },
+        title: 'Summon All Heroes',
+        desc: 'Write a query to get every column and every row from the heroes table.',
+        hint: 'Try: SELECT * FROM heroes;',
+        starter: 'SELECT * FROM heroes;',
+        xp: 50,
+        expected: () => TABLES.heroes
+      },
+      {
+        id: 2, tier: 'Beginner',
+        lesson: {
+          concept: 'SELECT Columns — Picking Specific Fields',
+          howItWorks: 'Real tables can have dozens of columns. Instead of *, you can list only the column names you need, separated by commas.',
+          syntax: 'SELECT column1, column2 FROM table_name;',
+          exampleCode: 'SELECT name, role FROM heroes;',
+          exampleNote: 'Returns only the name and role of each hero, hiding id, level, and kingdom.'
+        },
+        title: 'Names & Levels Only',
+        desc: 'Write a query that returns only the name and level columns from heroes.',
+        hint: 'List column names separated by a comma: SELECT name, level FROM heroes;',
+        starter: 'SELECT  FROM heroes;',
+        xp: 75,
+        expected: () => TABLES.heroes.map(r => ({ name: r.name, level: r.level }))
+      },
+      {
+        id: 3, tier: 'Beginner',
+        lesson: {
+          concept: 'WHERE — Filtering Rows',
+          howItWorks: 'The WHERE clause acts like a bouncer: it checks a condition on every row and only keeps rows where the condition is true. You can use =, !=, >, <, >=, and <=.',
+          syntax: 'SELECT * FROM table_name WHERE column > value;',
+          exampleCode: "SELECT * FROM heroes WHERE role = 'Knight';",
+          exampleNote: "Keeps only rows where role is 'Knight' (text values always go inside single quotes)."
+        },
+        title: 'High-Level Champions',
+        desc: 'Use a WHERE clause to find all columns for heroes whose level is greater than 5.',
+        hint: 'Add a condition at the end: SELECT * FROM heroes WHERE level > 5;',
+        starter: 'SELECT * FROM heroes WHERE ',
+        xp: 100,
+        expected: () => TABLES.heroes.filter(r => r.level > 5)
+      },
+      {
+        id: 4, tier: 'Intermediate',
+        lesson: {
+          concept: 'AND / OR — Combining Conditions',
+          howItWorks: 'You can chain multiple rules inside WHERE. Use AND when BOTH conditions must be true, or OR when EITHER condition can be true.',
+          syntax: 'SELECT * FROM table_name WHERE cond1 AND cond2;',
+          exampleCode: "SELECT * FROM heroes WHERE role = 'Mage' OR role = 'Healer';",
+          exampleNote: 'Returns heroes who are either a Mage or a Healer.'
+        },
+        title: 'Dual-Condition Filter (AND)',
+        desc: "Find all columns for heroes who are from the 'Eldoria' kingdom AND have a level of at least 8 (>= 8).",
+        hint: "Remember single quotes around text: SELECT * FROM heroes WHERE kingdom = 'Eldoria' AND level >= 8;",
+        starter: "SELECT * FROM heroes WHERE kingdom = 'Eldoria' AND ",
+        xp: 125,
+        expected: () => TABLES.heroes.filter(r => r.kingdom === 'Eldoria' && r.level >= 8)
+      },
+      {
+        id: 5, tier: 'Intermediate',
+        lesson: {
+          concept: 'ORDER BY — Sorting Results',
+          howItWorks: 'Databases do not guarantee row order unless you ask! ORDER BY sorts your output by a column. Use ASC for smallest-to-largest (default) or DESC for largest-to-smallest.',
+          syntax: 'SELECT col1, col2 FROM table_name ORDER BY col2 DESC;',
+          exampleCode: 'SELECT name, level FROM heroes ORDER BY name ASC;',
+          exampleNote: 'Lists all heroes alphabetically from Aria to Finn.'
+        },
+        title: 'Power Leaderboard (ORDER BY)',
+        desc: 'Return the name and level of all heroes, ordered from highest level to lowest (DESC).',
+        hint: 'Use ORDER BY level DESC at the end: SELECT name, level FROM heroes ORDER BY level DESC;',
+        starter: 'SELECT name, level FROM heroes ORDER BY ',
+        xp: 150,
+        expected: () => [...TABLES.heroes].sort((a, b) => b.level - a.level).map(r => ({ name: r.name, level: r.level }))
+      },
+      {
+        id: 6, tier: 'Intermediate',
+        lesson: {
+          concept: 'LIMIT — Capping Row Count',
+          howItWorks: 'LIMIT goes at the very end of a query to restrict how many rows are returned. Combined with ORDER BY, it is the classic way to find "Top N" records.',
+          syntax: 'SELECT col1, col2 FROM table_name ORDER BY col2 DESC LIMIT 3;',
+          exampleCode: 'SELECT name FROM heroes ORDER BY level ASC LIMIT 2;',
+          exampleNote: 'Finds the 2 lowest-level heroes (Dain and Finn).'
+        },
+        title: 'Top 3 Champions (LIMIT)',
+        desc: 'Return the name and level of only the top 3 highest-level heroes.',
+        hint: 'Add LIMIT 3 after ORDER BY level DESC: SELECT name, level FROM heroes ORDER BY level DESC LIMIT 3;',
+        starter: 'SELECT name, level FROM heroes ORDER BY level DESC ',
+        xp: 175,
+        expected: () => [...TABLES.heroes].sort((a, b) => b.level - a.level).slice(0, 3).map(r => ({ name: r.name, level: r.level }))
+      },
+      {
+        id: 7, tier: 'Advanced',
+        lesson: {
+          concept: 'GROUP BY & COUNT — Summarizing Data',
+          howItWorks: 'GROUP BY bundles rows that share the same value (like all heroes in the same kingdom) into one summary row. You then use aggregate functions like COUNT(*), SUM(), or AVG() on each group, and AS to name the new column.',
+          syntax: 'SELECT group_col, COUNT(*) AS alias FROM table_name GROUP BY group_col;',
+          exampleCode: 'SELECT role, COUNT(*) AS role_count FROM heroes GROUP BY role;',
+          exampleNote: 'Counts how many heroes have each role (e.g. Knight: 2, Mage: 1).'
+        },
+        title: 'Kingdom Census (GROUP BY)',
+        desc: 'Return kingdom and COUNT(*) AS hero_count for each kingdom in heroes.',
+        hint: 'Try: SELECT kingdom, COUNT(*) AS hero_count FROM heroes GROUP BY kingdom;',
+        starter: 'SELECT kingdom, COUNT(*) AS hero_count FROM heroes ',
+        xp: 200,
+        expected: () => [
+          { kingdom: 'Eldoria', hero_count: 2 },
+          { kingdom: 'Valen', hero_count: 2 },
+          { kingdom: 'Solis', hero_count: 2 }
+        ]
+      },
+      {
+        id: 8, tier: 'Advanced',
+        lesson: {
+          concept: 'AVG & ORDER BY — Ranking Groups',
+          howItWorks: 'AVG(column) calculates the average of numeric values in each group. Once you give it a clean alias with AS, you can sort the summary rows using ORDER BY that alias.',
+          syntax: 'SELECT group_col, AVG(num_col) AS avg_val FROM table_name GROUP BY group_col ORDER BY avg_val DESC;',
+          exampleCode: 'SELECT role, AVG(level) AS avg_lvl FROM heroes GROUP BY role ORDER BY avg_lvl DESC;',
+          exampleNote: 'Shows the average level for each role, highest first.'
+        },
+        title: 'Strongest Kingdom (AVG + ORDER)',
+        desc: 'Return kingdom and AVG(level) AS avg_level, grouped by kingdom and ordered by avg_level DESC.',
+        hint: 'Try: SELECT kingdom, AVG(level) AS avg_level FROM heroes GROUP BY kingdom ORDER BY avg_level DESC;',
+        starter: 'SELECT kingdom, AVG(level) AS avg_level FROM heroes GROUP BY kingdom ',
+        xp: 225,
+        expected: () => [
+          { kingdom: 'Eldoria', avg_level: 8.5 },
+          { kingdom: 'Valen', avg_level: 6 },
+          { kingdom: 'Solis', avg_level: 3.5 }
+        ]
+      },
+      {
+        id: 9, tier: 'Advanced',
+        lesson: {
+          concept: 'INNER JOIN — Connecting Two Tables',
+          howItWorks: 'A JOIN links rows from two tables using a matching column. Here, heroes.kingdom matches kingdoms.name! INNER JOIN keeps only rows where both tables match, and we write table.column (like kingdoms.ruler) so SQL knows which table each column comes from.',
+          syntax: 'SELECT tableA.col, tableB.col FROM tableA INNER JOIN tableB ON tableA.key = tableB.key;',
+          exampleCode: 'SELECT heroes.name, kingdoms.region FROM heroes INNER JOIN kingdoms ON heroes.kingdom = kingdoms.name;',
+          exampleNote: "Matches each hero's kingdom to the kingdoms table to show their region (North, West, South)."
+        },
+        title: 'Royal Allegiance (INNER JOIN)',
+        desc: 'Join heroes with kingdoms on heroes.kingdom = kingdoms.name and return heroes.name, heroes.kingdom, and kingdoms.ruler.',
+        hint: 'Try: SELECT heroes.name, heroes.kingdom, kingdoms.ruler FROM heroes INNER JOIN kingdoms ON heroes.kingdom = kingdoms.name;',
+        starter: 'SELECT heroes.name, heroes.kingdom, kingdoms.ruler FROM heroes INNER JOIN kingdoms ON ',
+        xp: 250,
+        expected: () => TABLES.heroes.map(h => {
+          const k = TABLES.kingdoms.find(x => x.name === h.kingdom);
+          return { name: h.name, kingdom: h.kingdom, ruler: k ? k.ruler : null };
+        })
+      },
+      {
+        id: 10, tier: 'Mastery',
+        lesson: {
+          concept: 'SELECT DISTINCT — Removing Duplicates',
+          howItWorks: 'If a column has repeated values (like multiple Knights), SELECT DISTINCT removes duplicate rows from the result so each unique value appears only once.',
+          syntax: 'SELECT DISTINCT column_name FROM table_name;',
+          exampleCode: 'SELECT DISTINCT kingdom FROM heroes;',
+          exampleNote: 'Returns just the 3 unique kingdoms (Eldoria, Valen, Solis) instead of 6 rows.'
+        },
+        title: 'Unique Roles (DISTINCT)',
+        desc: 'Use SELECT DISTINCT to return each unique role in heroes only once.',
+        hint: 'Try: SELECT DISTINCT role FROM heroes;',
+        starter: 'SELECT DISTINCT  FROM heroes;',
+        xp: 275,
+        expected: () => [
+          { role: 'Mage' }, { role: 'Knight' }, { role: 'Rogue' }, { role: 'Healer' }, { role: 'Archer' }
+        ]
+      },
+      {
+        id: 11, tier: 'Mastery',
+        lesson: {
+          concept: 'HAVING — Filtering Grouped Results',
+          howItWorks: 'Remember: WHERE filters individual rows BEFORE grouping, while HAVING filters summary groups AFTER GROUP BY runs. Use HAVING when your condition checks an aggregate like COUNT(*) or AVG(level).',
+          syntax: 'SELECT group_col, AVG(col) AS avg_val FROM table_name GROUP BY group_col HAVING avg_val >= 6;',
+          exampleCode: 'SELECT role, COUNT(*) AS c FROM heroes GROUP BY role HAVING c > 1;',
+          exampleNote: 'Keeps only roles that appear more than once (Knight).'
+        },
+        title: 'Elite Kingdoms (HAVING)',
+        desc: 'Return kingdom and AVG(level) AS avg_level from heroes, grouped by kingdom, keeping only groups with avg_level >= 6.',
+        hint: 'Try: SELECT kingdom, AVG(level) AS avg_level FROM heroes GROUP BY kingdom HAVING avg_level >= 6;',
+        starter: 'SELECT kingdom, AVG(level) AS avg_level FROM heroes GROUP BY kingdom HAVING ',
+        xp: 300,
+        expected: () => [
+          { kingdom: 'Eldoria', avg_level: 8.5 },
+          { kingdom: 'Valen', avg_level: 6 }
+        ]
+      },
+      {
+        id: 12, tier: 'Boss',
+        lesson: {
+          concept: 'Full-Stack Query — Combining JOIN, WHERE & ORDER BY',
+          howItWorks: 'Real-world SQL combines multiple clauses in a strict order: SELECT ... FROM ... INNER JOIN ... ON ... WHERE ... ORDER BY ...! First SQL joins the tables, then filters rows with WHERE, and finally sorts the output.',
+          syntax: "SELECT a.col, b.col FROM tableA a INNER JOIN tableB b ON a.key = b.key WHERE b.col = 'Val' ORDER BY a.col DESC;",
+          exampleCode: 'SELECT heroes.name, kingdoms.region FROM heroes INNER JOIN kingdoms ON heroes.kingdom = kingdoms.name WHERE heroes.level >= 7 ORDER BY heroes.name ASC;',
+          exampleNote: 'Joins both tables, keeps heroes level 7+, and sorts alphabetically.'
+        },
+        title: 'Northern Powerhouse (Final Boss)',
+        desc: "Join heroes with kingdoms on heroes.kingdom = kingdoms.name, filter WHERE kingdoms.region = 'North', and return heroes.name, heroes.level, and kingdoms.ruler ordered by heroes.level DESC.",
+        hint: "Try: SELECT heroes.name, heroes.level, kingdoms.ruler FROM heroes INNER JOIN kingdoms ON heroes.kingdom = kingdoms.name WHERE kingdoms.region = 'North' ORDER BY heroes.level DESC;",
+        starter: 'SELECT heroes.name, heroes.level, kingdoms.ruler FROM heroes INNER JOIN kingdoms ON heroes.kingdom = kingdoms.name ',
+        xp: 400,
+        expected: () => [
+          { name: 'Cora', level: 9, ruler: 'Queen Lyra' },
+          { name: 'Aria', level: 8, ruler: 'Queen Lyra' }
+        ]
+      },
+      {
+        id: 13, tier: 'Mastery',
+        lesson: {
+          concept: 'LEFT JOIN — Keeping Unmatched Rows',
+          howItWorks: 'Unlike INNER JOIN (which drops rows that have no match), LEFT JOIN keeps EVERY row from the left table! If a hero has no matching row in quests, SQL fills the quests columns with null.',
+          syntax: 'SELECT tableA.col, tableB.col FROM tableA LEFT JOIN tableB ON tableA.key = tableB.key;',
+          exampleCode: 'SELECT heroes.name, quests.reward FROM heroes LEFT JOIN quests ON heroes.id = quests.hero_id;',
+          exampleNote: 'Returns all 6 heroes—even Dain and Finn, whose quests.reward shows as null.'
+        },
+        title: 'Every Hero Counts (LEFT JOIN)',
+        desc: 'Use LEFT JOIN to connect heroes with quests on heroes.id = quests.hero_id, returning heroes.name and quests.title for all 6 heroes.',
+        hint: 'Try: SELECT heroes.name, quests.title FROM heroes LEFT JOIN quests ON heroes.id = quests.hero_id;',
+        starter: 'SELECT heroes.name, quests.title FROM heroes LEFT JOIN quests ON ',
+        xp: 350,
+        expected: () => TABLES.heroes.map(h => {
+          const q = TABLES.quests.find(x => x.hero_id === h.id);
+          return { name: h.name, title: q ? q.title : null };
+        })
+      },
+      {
+        id: 14, tier: 'Boss',
+        lesson: {
+          concept: 'LEFT JOIN + IS NULL — Finding Missing Matches',
+          howItWorks: 'One of the most useful tricks in SQL is pairing LEFT JOIN with WHERE right_table.col IS NULL. Because unmatched rows get filled with null, filtering for IS NULL reveals exactly who has no match!',
+          syntax: 'SELECT a.col FROM tableA a LEFT JOIN tableB b ON a.id = b.a_id WHERE b.col IS NULL;',
+          exampleCode: 'SELECT heroes.name FROM heroes LEFT JOIN quests ON heroes.id = quests.hero_id WHERE quests.reward IS NOT NULL;',
+          exampleNote: 'Using IS NOT NULL finds only heroes who DO have a quest; IS NULL finds those without one!'
+        },
+        title: 'Idle Heroes (LEFT JOIN + IS NULL)',
+        desc: 'Find the heroes.name of heroes who currently have NO assigned quest! Use LEFT JOIN quests ON heroes.id = quests.hero_id and filter with WHERE quests.title IS NULL.',
+        hint: 'Try: SELECT heroes.name FROM heroes LEFT JOIN quests ON heroes.id = quests.hero_id WHERE quests.title IS NULL;',
+        starter: 'SELECT heroes.name FROM heroes LEFT JOIN quests ON heroes.id = quests.hero_id WHERE ',
+        xp: 450,
+        expected: () => [{ name: 'Dain' }, { name: 'Finn' }]
+      }
+    ];
+
+    const BADGES = [
+      { id: 'beginner', icon: '🌱', label: 'Novice', req: [1, 2, 3] },
+      { id: 'intermediate', icon: '⚔️', label: 'Ranger', req: [4, 5, 6] },
+      { id: 'advanced', icon: '🛡️', label: 'Strategist', req: [7, 8, 9] },
+      { id: 'master', icon: '👑', label: 'SQL Master', req: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] }
+    ];
+
+    const KEYS = {
+      USER: 'sql_quest_user_v8',
+      PROGRESS: 'sql_quest_progress_v8',
+      LEADERBOARD: 'sql_quest_daily_lb_v8',
+      ADMIN_LOG: 'sql_quest_admin_log_v8',
+      ADMIN_EMAIL: 'sql_quest_admin_email_v8',
+      SCRIPT_URL: 'sql_quest_script_url_v9'
+    };
+
+    // ==================== 4. APP STATE ====================
+    let currentUser = null; // { name, phone, gender, charName, profileId, avatar, profileTitle }
+    let authMode = 'signup'; // 'signup' | 'login'
+    let generatedOtp = null;
+    let selectedGender = 'boy';
+    let selectedProfileId = 'boy_knight';
+
+    let currentLevelIndex = 0;
+    let totalXp = 0;
+    let streak = 0;
+    let completedLevels = new Set();
+    let soundEnabled = true;
+    let audioCtx = null;
+    let currentMode = 'mission';
+
+    function getTodayDateStr() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // ==================== 5. DAILY LEADERBOARD LOGIC ====================
+    function getDefaultLeaderboard(dateStr) {
+      return {
+        date: dateStr,
+        entries: [
+          { id: 'npc_1', name: 'Kavya', avatar: '🧙‍♀️', gender: 'girl', title: 'Frost Mage', xp: 325 },
+          { id: 'npc_2', name: 'Rohan', avatar: '🛡️', gender: 'boy', title: 'Arcane Knight', xp: 200 },
+          { id: 'npc_3', name: 'Meera', avatar: '🌟', gender: 'girl', title: 'Starlight Archer', xp: 125 }
+        ]
+      };
+    }
+
+    function loadDailyLeaderboard() {
+      const today = getTodayDateStr();
+      let lb = null;
+      try {
+        const raw = localStorage.getItem(KEYS.LEADERBOARD);
+        if (raw) lb = JSON.parse(raw);
+      } catch (e) {}
+
+      // Reset all scores to 0 whenever a new day starts!
+      if (!lb || lb.date !== today) {
+        const prevEntries = lb && Array.isArray(lb.entries) ? lb.entries : getDefaultLeaderboard(today).entries;
+        lb = {
+          date: today,
+          entries: prevEntries.map(e => ({ ...e, xp: 0 }))
+        };
+        // Also reset today's player XP to 0 on a new day
+        totalXp = 0;
+        saveProgress();
+        saveDailyLeaderboard(lb);
+      }
+      return lb;
+    }
+
+    function saveDailyLeaderboard(lb) {
+      try {
+        localStorage.setItem(KEYS.LEADERBOARD, JSON.stringify(lb));
+      } catch (e) {}
+    }
+
+    function syncPlayerToLeaderboard() {
+      if (!currentUser) return;
+      const lb = loadDailyLeaderboard();
+      const playerId = `user_${currentUser.phone}`;
+      const existingIdx = lb.entries.findIndex(e => e.id === playerId);
+      const entry = {
+        id: playerId,
+        name: currentUser.charName || currentUser.name,
+        avatar: currentUser.avatar,
+        gender: currentUser.gender,
+        title: currentUser.profileTitle,
+        xp: totalXp,
+        isMe: true
+      };
+      if (existingIdx >= 0) {
+        lb.entries[existingIdx] = entry;
+      } else {
+        lb.entries.push(entry);
+      }
+      saveDailyLeaderboard(lb);
+      postToAppsScript({
+        action: 'score',
+        date: getTodayDateStr(),
+        id: playerId,
+        name: currentUser.charName || currentUser.name,
+        avatar: currentUser.avatar,
+        gender: currentUser.gender,
+        title: currentUser.profileTitle,
+        xp: totalXp
+      });
+    }
+
+    function renderLeaderboardModal() {
+      const lb = loadDailyLeaderboard();
+      document.getElementById('lb-date-label').textContent = lb.date;
+      const sorted = [...lb.entries].sort((a, b) => b.xp - a.xp);
+      const listEl = document.getElementById('leaderboard-list');
+
+      listEl.innerHTML = sorted.map((item, idx) => {
+        const rankBadge = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+        const highlight = item.isMe || (currentUser && item.id === `user_${currentUser.phone}`)
+          ? 'bg-indigo-950/70 border-indigo-500/70'
+          : 'bg-slate-950 border-slate-800';
+        const genderLabel = item.gender === 'girl' ? 'Girl' : 'Boy';
+        return `<div class="flex items-center justify-between p-3 rounded-xl border ${highlight}">
+          <div class="flex items-center gap-3">
+            <span class="w-6 text-center font-bold text-sm">${rankBadge}</span>
+            <span class="text-xl">${item.avatar}</span>
+            <div>
+              <p class="text-sm font-semibold text-white">${item.name} ${item.isMe ? '<span class="text-[10px] bg-indigo-600 px-1.5 py-0.5 rounded ml-1">YOU</span>' : ''}</p>
+              <p class="text-[11px] text-slate-400">${genderLabel} · ${item.title}</p>
+            </div>
+          </div>
+          <div class="text-sm font-bold text-amber-400">${item.xp} XP</div>
+        </div>`;
+      }).join('');
+    }
+
+        function getScriptUrl() {
+      try { return localStorage.getItem(KEYS.SCRIPT_URL) || ''; } catch (e) { return ''; }
+    }
+
+    function saveScriptUrl(url) {
+      try { localStorage.setItem(KEYS.SCRIPT_URL, url); } catch (e) {}
+    }
+
+    async function postToAppsScript(payload) {
+      const url = getScriptUrl();
+      if (!url || !url.startsWith('https://script.google.com/')) return;
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+      } catch (e) {
+        // Fallback silently to local state if offline
+      }
+    }
+
+    async function fetchCloudLeaderboard() {
+      const url = getScriptUrl();
+      if (!url || !url.startsWith('https://script.google.com/')) return null;
+      try {
+        const res = await fetch(`${url}?action=leaderboard`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && Array.isArray(data.entries)) return data;
+      } catch (e) {}
+      return null;
+    }
+
+    function getAdminEmail() {
+      try {
+        return localStorage.getItem(KEYS.ADMIN_EMAIL) || 'Shaikwajid3625@gmail.com';
+      } catch (e) {
+        return 'Shaikwajid3625@gmail.com';
+      }
+    }
+
+    function saveAdminEmail(email) {
+      try { localStorage.setItem(KEYS.ADMIN_EMAIL, email); } catch (e) {}
+    }
+
+    function loadAdminLogs() {
+      try {
+        return JSON.parse(localStorage.getItem(KEYS.ADMIN_LOG) || '[]');
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function recordAdminSignupNotification(user) {
+      postToAppsScript({
+        action: 'signup',
+        name: user.name,
+        charName: user.charName,
+        gender: user.gender,
+        profileTitle: user.profileTitle,
+        phone: user.phone,
+        email: user.email,
+        adminEmail: getAdminEmail()
+      });
+      const logs = loadAdminLogs();
+      logs.unshift({
+        name: user.name,
+        charName: user.charName,
+        phone: user.phone,
+        email: user.email,
+        createdAt: new Date().toLocaleString()
+      });
+      try { localStorage.setItem(KEYS.ADMIN_LOG, JSON.stringify(logs.slice(0, 50))); } catch (e) {}
+    }
+
+    function buildAdminMailto(entry) {
+      const adminEmail = getAdminEmail();
+      const subject = encodeURIComponent(`New Account Created - ${entry.name}`);
+      const body = encodeURIComponent(
+        `New account created in SQL Quest:\n\nName: ${entry.name}\nCharacter Name: ${entry.charName}\nPhone Number: ${entry.phone}\nGmail/Email: ${entry.email}\nCreated At: ${entry.createdAt}`
+      );
+      return `mailto:${adminEmail}?subject=${subject}&body=${body}`;
+    }
+
+    function renderAdminModal() {
+      document.getElementById('admin-email-input').value = getAdminEmail();
+      document.getElementById('script-url-input').value = getScriptUrl();
+      document.getElementById('script-url-status').classList.add('hidden');
+      const logs = loadAdminLogs();
+      const listEl = document.getElementById('admin-log-list');
+      if (logs.length === 0) {
+        listEl.innerHTML = '<p class="text-xs text-slate-500 italic">No new account signups recorded yet.</p>';
+        return;
+      }
+      listEl.innerHTML = logs.map(entry => `
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-white">New Account: ${entry.name} (${entry.charName})</span>
+            <span class="text-[10px] text-slate-500">${entry.createdAt}</span>
+          </div>
+          <p class="text-slate-300">Phone: <span class="text-emerald-300">${entry.phone}</span></p>
+          <p class="text-slate-300">Gmail/Email: <span class="text-sky-300">${entry.email}</span></p>
+          <div class="pt-1">
+            <a href="${buildAdminMailto(entry)}" target="_blank" rel="noopener noreferrer" class="inline-block px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition">
+              Share with Admin Email →
+            </a>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ==================== 6. AUTH & CHARACTER PROFILE LOGIC ====================
+    function renderCharacterProfilesGrid() {
+      const profiles = CHARACTER_PROFILES[selectedGender];
+      if (!profiles.some(p => p.id === selectedProfileId)) {
+        selectedProfileId = profiles[0].id;
+      }
+      const grid = document.getElementById('char-profiles-grid');
+      grid.innerHTML = profiles.map(p => {
+        const active = p.id === selectedProfileId;
+        const cls = active
+          ? 'border-indigo-500 bg-indigo-950/60 ring-1 ring-indigo-500'
+          : 'border-slate-800 bg-slate-950 hover:border-slate-600';
+        return `<button type="button" data-profile-id="${p.id}" class="char-profile-card text-left p-3 rounded-xl border ${cls} transition">
+          <div class="text-2xl mb-1">${p.avatar}</div>
+          <p class="text-xs font-bold text-white">${p.title}</p>
+          <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${p.bio}</p>
+        </button>`;
+      }).join('');
+    }
+
+    function setGender(g) {
+      selectedGender = g;
+      const boyBtn = document.getElementById('gender-boy-btn');
+      const girlBtn = document.getElementById('gender-girl-btn');
+      if (g === 'boy') {
+        boyBtn.className = 'py-2.5 px-3 rounded-xl border border-indigo-500 bg-indigo-950/50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition';
+        girlBtn.className = 'py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500 text-sm font-semibold flex items-center justify-center gap-2 transition';
+      } else {
+        girlBtn.className = 'py-2.5 px-3 rounded-xl border border-indigo-500 bg-indigo-950/50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition';
+        boyBtn.className = 'py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500 text-sm font-semibold flex items-center justify-center gap-2 transition';
+      }
+      renderCharacterProfilesGrid();
+    }
+
+    function showAuthError(msg) {
+      const el = document.getElementById('auth-error');
+      if (!msg) {
+        el.classList.add('hidden');
+        return;
+      }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function enterGame() {
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      document.getElementById('header-avatar').textContent = currentUser.avatar;
+      document.getElementById('header-char-name').textContent = currentUser.charName;
+      loadDailyLeaderboard();
+      syncPlayerToLeaderboard();
+      updateStatsUI();
+      switchPreviewTable('heroes');
+      loadLevel(currentLevelIndex);
+    }
+
+    function saveUser() {
+      try {
+        localStorage.setItem(KEYS.USER, JSON.stringify(currentUser));
+      } catch (e) {}
+    }
+
+    function loadUser() {
+      try {
+        const raw = localStorage.getItem(KEYS.USER);
+        if (raw) currentUser = JSON.parse(raw);
+      } catch (e) {}
+    }
+
+    // ==================== 7. PROGRESS & STATS ====================
+    function saveProgress() {
+      try {
+        localStorage.setItem(KEYS.PROGRESS, JSON.stringify({
+          date: getTodayDateStr(),
+          totalXp,
+          streak,
+          completed: Array.from(completedLevels),
+          currentLevelIndex
+        }));
+      } catch (e) {}
+    }
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(KEYS.PROGRESS);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (data.date === getTodayDateStr() && typeof data.totalXp === 'number') {
+          totalXp = data.totalXp;
+        } else {
+          totalXp = 0; // Reset daily score if date changed
+        }
+        if (typeof data.streak === 'number') streak = data.streak;
+        if (Array.isArray(data.completed)) completedLevels = new Set(data.completed);
+        if (typeof data.currentLevelIndex === 'number' && data.currentLevelIndex >= 0 && data.currentLevelIndex < LEVELS.length) {
+          currentLevelIndex = data.currentLevelIndex;
+        }
+      } catch (e) {}
+    }
+
+    function renderBadges() {
+      const grid = document.getElementById('badges-grid');
+      let unlockedCount = 0;
+      grid.innerHTML = BADGES.map(b => {
+        const unlocked = b.req.every(id => completedLevels.has(id));
+        if (unlocked) unlockedCount += 1;
+        const cls = unlocked
+          ? 'bg-indigo-950/60 border-indigo-600/70 text-white'
+          : 'bg-slate-950/70 border-slate-800 text-slate-500 opacity-60';
+        return `<div class="flex items-center gap-2 px-2.5 py-2 rounded-lg border ${cls} text-xs font-medium">
+          <span>${b.icon}</span>
+          <span>${b.label}</span>
+        </div>`;
+      }).join('');
+      document.getElementById('badge-count').textContent = `${unlockedCount} / ${BADGES.length}`;
+    }
+
+    function updateStatsUI() {
+      document.getElementById('xp-display').textContent = `${totalXp} XP`;
+      document.getElementById('streak-display').textContent = `${streak} Streak`;
+      renderBadges();
+    }
+
+    // ==================== 8. SOUND EFFECTS ====================
+    function playTone(type) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'win') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.08);
+          osc.frequency.setValueAtTime(783.99, now + 0.16);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        } else {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.setValueAtTime(175, now + 0.1);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+      } catch (e) {}
+    }
+
+    // ==================== 9. MINI SQL ENGINE ====================
+    function resolveColumn(row, colExpr) {
+      const key = colExpr.trim().toLowerCase();
+      if (key in row) return row[key];
+      const short = key.includes('.') ? key.split('.').pop() : key;
+      if (short in row) return row[short];
+      const matches = Object.keys(row).filter(k => k.endsWith('.' + short));
+      if (matches.length === 1) return row[matches[0]];
+      if (matches.length > 1) throw new Error(`Ambiguous column "${colExpr}". Use table.column (e.g. heroes.${short}).`);
+      throw new Error(`Unknown column "${colExpr}".`);
+    }
+
+    function evaluateSingleCondition(row, condStr) {
+      const nullMatch = condStr.trim().match(/^([a-zA-Z_][a-zA-Z0-9_.()*]*)\s+IS\s+(NOT\s+)?NULL$/i);
+      if (nullMatch) {
+        const val = resolveColumn(row, nullMatch[1].replace(/\s+/g, ''));
+        return nullMatch[2] ? val !== null && val !== undefined : (val === null || val === undefined);
+      }
+      const wMatch = condStr.trim().match(/^([a-zA-Z_][a-zA-Z0-9_.()*]*)\s*(=|!=|<>|>=|<=|>|<)\s*(.+)$/);
+      if (!wMatch) {
+        throw new Error(`Could not understand condition "${condStr.trim()}". Example: level > 5`);
+      }
+      const col = wMatch[1].replace(/\s+/g, '');
+      const op = wMatch[2];
+      const rawVal = wMatch[3].trim();
+
+      const cell = resolveColumn(row, col);
+      const isQuoted = (rawVal.startsWith("'") && rawVal.endsWith("'")) || (rawVal.startsWith('"') && rawVal.endsWith('"'));
+      const val = isQuoted ? rawVal.slice(1, -1) : Number(rawVal);
+      if (!isQuoted && Number.isNaN(val)) {
+        throw new Error(`Wrap text values in single quotes, like '${rawVal}'.`);
+      }
+
+      if (op === '=') return String(cell).toLowerCase() === String(val).toLowerCase();
+      if (op === '!=' || op === '<>') return String(cell).toLowerCase() !== String(val).toLowerCase();
+      if (op === '>') return cell > val;
+      if (op === '<') return cell < val;
+      if (op === '>=') return cell >= val;
+      if (op === '<=') return cell <= val;
+      return false;
+    }
+
+    function prefixRowKeys(tableName, row) {
+      const out = {};
+      for (const [k, v] of Object.entries(row)) {
+        out[`${tableName}.${k}`] = v;
+      }
+      return out;
+    }
+
+    function runMiniSql(rawQuery) {
+      const cleaned = rawQuery.trim().replace(/;+$/, '').replace(/\s+/g, ' ');
+      if (!cleaned) throw new Error('Please enter a SQL query.');
+
+      const match = cleaned.match(
+        /^SELECT\s+(DISTINCT\s+)?(.+?)\s+FROM\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\s+(INNER|LEFT(?:\s+OUTER)?)\s+JOIN\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+ON\s+([a-zA-Z0-9_.]+)\s*=\s*([a-zA-Z0-9_.]+))?(?:\s+WHERE\s+(.+?))?(?:\s+GROUP\s+BY\s+([a-zA-Z0-9_.]+))?(?:\s+HAVING\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+))?$/i
+      );
+      if (!match) {
+        throw new Error('Syntax tip: Check your SELECT ... FROM ... (optional JOIN, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT) order.');
+      }
+
+      const isDistinct = Boolean(match[1]);
+      const colsPart = match[2].trim();
+      const baseTable = match[3].trim().toLowerCase();
+      const joinType = match[4] ? match[4].trim().toUpperCase() : null;
+      const joinTable = match[5] ? match[5].trim().toLowerCase() : null;
+      const joinLeft = match[6] ? match[6].trim().toLowerCase() : null;
+      const joinRight = match[7] ? match[7].trim().toLowerCase() : null;
+      const wherePart = match[8] ? match[8].trim() : null;
+      const groupCol = match[9] ? match[9].trim() : null;
+      const havingPart = match[10] ? match[10].trim() : null;
+      const orderPart = match[11] ? match[11].trim() : null;
+      const limitPart = match[12] ? parseInt(match[12], 10) : null;
+
+      if (!TABLES[baseTable]) {
+        throw new Error(`Table "${match[3]}" not found. Available tables: heroes, kingdoms, quests.`);
+      }
+
+      let rows = TABLES[baseTable].map(r => joinTable ? prefixRowKeys(baseTable, r) : { ...r });
+
+      if (joinTable) {
+        if (!TABLES[joinTable]) {
+          throw new Error(`Join table "${match[5]}" not found. Available tables: heroes, kingdoms, quests.`);
+        }
+        const nullRight = {};
+        if (TABLES[joinTable].length > 0) {
+          for (const k of Object.keys(TABLES[joinTable][0])) {
+            nullRight[`${joinTable}.${k}`] = null;
+          }
+        }
+        const joined = [];
+        for (const leftRow of rows) {
+          let matchedAny = false;
+          for (const rightRaw of TABLES[joinTable]) {
+            const rightRow = prefixRowKeys(joinTable, rightRaw);
+            const combined = { ...leftRow, ...rightRow };
+            const lv = resolveColumn(combined, joinLeft);
+            const rv = resolveColumn(combined, joinRight);
+            if (String(lv).toLowerCase() === String(rv).toLowerCase()) {
+              joined.push(combined);
+              matchedAny = true;
+            }
+          }
+          if (!matchedAny && joinType && joinType.startsWith('LEFT')) {
+            joined.push({ ...leftRow, ...nullRight });
+          }
+        }
+        rows = joined;
+      }
+
+      if (wherePart) {
+        const orGroups = wherePart.split(/\s+OR\s+/i);
+        rows = rows.filter(row =>
+          orGroups.some(group =>
+            group.split(/\s+AND\s+/i).every(cond => evaluateSingleCondition(row, cond))
+          )
+        );
+      }
+
+      const selectItems = colsPart === '*'
+        ? ['*']
+        : colsPart.split(',').map(s => s.trim()).filter(Boolean);
+
+      const hasAggregate = selectItems.some(item => /^(COUNT|SUM|AVG|MIN|MAX)\s*\(/i.test(item));
+      let outputRows = [];
+
+      if (groupCol || hasAggregate) {
+        const groups = new Map();
+        if (groupCol) {
+          for (const row of rows) {
+            const keyVal = resolveColumn(row, groupCol);
+            const mapKey = String(keyVal);
+            if (!groups.has(mapKey)) groups.set(mapKey, []);
+            groups.get(mapKey).push(row);
+          }
+        } else {
+          groups.set('__all__', rows);
+        }
+
+        for (const [, grpRows] of groups.entries()) {
+          const outObj = {};
+          for (const item of selectItems) {
+            const aliasMatch = item.match(/^(.+?)\s+AS\s+([a-zA-Z_][a-zA-Z0-9_]*)$/i);
+            const expr = aliasMatch ? aliasMatch[1].trim() : item;
+            const aggMatch = expr.match(/^(COUNT|SUM|AVG|MIN|MAX)\s*\(\s*([a-zA-Z0-9_.*]+)\s*\)$/i);
+
+            if (aggMatch) {
+              const fn = aggMatch[1].toUpperCase();
+              const target = aggMatch[2].trim();
+              const outKey = aliasMatch ? aliasMatch[2].toLowerCase() : expr.toLowerCase().replace(/\s+/g, '');
+
+              if (fn === 'COUNT') {
+                outObj[outKey] = grpRows.length;
+              } else {
+                const nums = grpRows.map(r => Number(resolveColumn(r, target))).filter(n => !Number.isNaN(n));
+                if (nums.length === 0) {
+                  outObj[outKey] = null;
+                } else if (fn === 'SUM') {
+                  outObj[outKey] = nums.reduce((a, b) => a + b, 0);
+                } else if (fn === 'AVG') {
+                  const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+                  outObj[outKey] = Math.round(avg * 100) / 100;
+                } else if (fn === 'MIN') {
+                  outObj[outKey] = Math.min(...nums);
+                } else if (fn === 'MAX') {
+                  outObj[outKey] = Math.max(...nums);
+                }
+              }
+            } else {
+              const outKey = aliasMatch
+                ? aliasMatch[2].toLowerCase()
+                : (expr.includes('.') ? expr.split('.').pop().toLowerCase() : expr.toLowerCase());
+              outObj[outKey] = grpRows.length > 0 ? resolveColumn(grpRows[0], expr) : null;
+            }
+          }
+          outputRows.push(outObj);
+        }
+      } else if (colsPart === '*') {
+        outputRows = rows.map(r => ({ ...r }));
+      } else {
+        outputRows = rows.map(row => {
+          const obj = {};
+          for (const item of selectItems) {
+            const aliasMatch = item.match(/^(.+?)\s+AS\s+([a-zA-Z_][a-zA-Z0-9_]*)$/i);
+            const expr = aliasMatch ? aliasMatch[1].trim() : item;
+            const outKey = aliasMatch
+              ? aliasMatch[2].toLowerCase()
+              : (expr.includes('.') ? expr.split('.').pop().toLowerCase() : expr.toLowerCase());
+            obj[outKey] = resolveColumn(row, expr);
+          }
+          return obj;
+        });
+      }
+
+      if (havingPart) {
+        const orGroups = havingPart.split(/\s+OR\s+/i);
+        outputRows = outputRows.filter(row =>
+          orGroups.some(group =>
+            group.split(/\s+AND\s+/i).every(cond => evaluateSingleCondition(row, cond))
+          )
+        );
+      }
+
+      if (isDistinct) {
+        const seen = new Set();
+        outputRows = outputRows.filter(row => {
+          const sig = JSON.stringify(row);
+          if (seen.has(sig)) return false;
+          seen.add(sig);
+          return true;
+        });
+      }
+
+      if (orderPart) {
+        const oMatch = orderPart.match(/^([a-zA-Z_][a-zA-Z0-9_.]*)(?:\s+(ASC|DESC))?$/i);
+        if (!oMatch) {
+          throw new Error('Could not understand ORDER BY. Example: ORDER BY level DESC');
+        }
+        const orderCol = oMatch[1].toLowerCase();
+        const shortOrderCol = orderCol.includes('.') ? orderCol.split('.').pop() : orderCol;
+        const dir = (oMatch[2] || 'ASC').toUpperCase();
+
+        if (outputRows.length > 0 && !(shortOrderCol in outputRows[0]) && !(orderCol in outputRows[0])) {
+          throw new Error(`Column "${oMatch[1]}" must be in your SELECT list to sort by it.`);
+        }
+        const sortKey = outputRows.length > 0 && (orderCol in outputRows[0]) ? orderCol : shortOrderCol;
+        outputRows.sort((a, b) => {
+          if (a[sortKey] < b[sortKey]) return dir === 'ASC' ? -1 : 1;
+          if (a[sortKey] > b[sortKey]) return dir === 'ASC' ? 1 : -1;
+          return 0;
+        });
+      }
+
+      if (limitPart !== null) {
+        outputRows = outputRows.slice(0, limitPart);
+      }
+
+      return outputRows;
+    }
+
+    // ==================== 10. UI RENDER HELPERS ====================
+    function renderTable(tableEl, rows) {
+      if (!rows || rows.length === 0) {
+        tableEl.innerHTML = '<tbody><tr><td class="py-3 text-slate-400 italic">0 rows returned.</td></tr></tbody>';
+        return;
+      }
+      const cols = Object.keys(rows[0]);
+      const head = `<thead><tr class="border-b border-slate-700 text-slate-400">${cols.map(c => `<th class="py-2 px-2.5 font-semibold">${c}</th>`).join('')}</tr></thead>`;
+      const body = `<tbody>${rows.map(r => `<tr class="border-b border-slate-800/70 hover:bg-slate-800/40">${cols.map(c => `<td class="py-2 px-2.5 ${r[c] === null ? 'text-slate-500 italic' : 'text-slate-200'}">${r[c] === null ? 'null' : r[c]}</td>`).join('')}</tr>`).join('')}</tbody>`;
+      tableEl.innerHTML = head + body;
+    }
+
+    function switchPreviewTable(tableName) {
+      const rows = TABLES[tableName];
+      renderTable(document.getElementById('source-table'), rows);
+      document.getElementById('source-row-count').textContent = `${rows.length} rows`;
+
+      const tabs = {
+        heroes: document.getElementById('tab-heroes'),
+        kingdoms: document.getElementById('tab-kingdoms'),
+        quests: document.getElementById('tab-quests')
+      };
+      for (const [name, btn] of Object.entries(tabs)) {
+        btn.className = name === tableName
+          ? 'px-2.5 py-1 rounded-md bg-indigo-600 text-white transition'
+          : 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition';
+      }
+    }
+
+    function setMissionStep(step) {
+      const learnBtn = document.getElementById('step-learn-btn');
+      const practiceBtn = document.getElementById('step-practice-btn');
+      const learnView = document.getElementById('learn-view');
+      const practiceView = document.getElementById('practice-view');
+
+      if (step === 'learn') {
+        learnBtn.className = 'py-1.5 px-3 rounded-md bg-indigo-600 text-white transition';
+        practiceBtn.className = 'py-1.5 px-3 rounded-md text-slate-400 hover:text-white transition';
+        learnView.classList.remove('hidden');
+        practiceView.classList.add('hidden');
+      } else {
+        practiceBtn.className = 'py-1.5 px-3 rounded-md bg-indigo-600 text-white transition';
+        learnBtn.className = 'py-1.5 px-3 rounded-md text-slate-400 hover:text-white transition';
+        learnView.classList.add('hidden');
+        practiceView.classList.remove('hidden');
+      }
+    }
+
+    function resultsMatch(actual, expected) {
+      if (actual.length !== expected.length) return false;
+      if (actual.length === 0) return true;
+      const aCols = Object.keys(actual[0]);
+      const eCols = Object.keys(expected[0]);
+      if (aCols.length !== eCols.length || !aCols.every((c, i) => c === eCols[i])) return false;
+      return JSON.stringify(actual) === JSON.stringify(expected);
+    }
+
+    function loadLevelDotsOnly() {
+      const dotsEl = document.getElementById('level-dots');
+      dotsEl.innerHTML = LEVELS.map((item, i) => {
+        const done = completedLevels.has(item.id);
+        const active = i === currentLevelIndex;
+        const color = done ? 'bg-emerald-500' : active ? 'bg-indigo-500' : 'bg-slate-700';
+        return `<button type="button" data-idx="${i}" class="w-2.5 h-2.5 rounded-full ${color} transition" title="Level ${item.id} (${item.tier}): ${item.title}"></button>`;
+      }).join('');
+    }
+
+    function loadLevel(index) {
+      currentLevelIndex = index;
+      const lvl = LEVELS[index];
+      const tierEl = document.getElementById('quest-tier');
+      tierEl.textContent = `${lvl.tier} · Mission ${lvl.id}`;
+      const tierColors = {
+        Beginner: 'text-indigo-400',
+        Intermediate: 'text-amber-400',
+        Advanced: 'text-rose-400',
+        Mastery: 'text-purple-400',
+        Boss: 'text-fuchsia-400'
+      };
+      tierEl.className = `text-xs font-semibold uppercase tracking-wider ${tierColors[lvl.tier] || 'text-indigo-400'}`;
+
+      document.getElementById('lesson-concept').textContent = lvl.lesson.concept;
+      document.getElementById('lesson-how').textContent = lvl.lesson.howItWorks;
+      document.getElementById('lesson-syntax').textContent = lvl.lesson.syntax;
+      document.getElementById('lesson-example-code').textContent = lvl.lesson.exampleCode;
+      document.getElementById('lesson-example-note').textContent = lvl.lesson.exampleNote;
+
+      document.getElementById('quest-title').textContent = lvl.title;
+      document.getElementById('quest-desc').textContent = lvl.desc;
+      document.getElementById('level-badge').textContent = `Level ${index + 1} of ${LEVELS.length}`;
+      document.getElementById('sql-input').value = lvl.starter;
+      document.getElementById('hint-box').classList.add('hidden');
+      document.getElementById('hint-box').textContent = lvl.hint;
+      document.getElementById('feedback-box').classList.add('hidden');
+      document.getElementById('next-btn').classList.add('hidden');
+      document.getElementById('result-container').innerHTML = '<p class="text-xs text-slate-500 italic">No output yet.</p>';
+      document.getElementById('result-meta').textContent = 'Run a query to see results';
+
+      setMissionStep('learn');
+      loadLevelDotsOnly();
+      saveProgress();
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      const mBtn = document.getElementById('mode-mission-btn');
+      const sBtn = document.getElementById('mode-sandbox-btn');
+      const mCard = document.getElementById('mission-card');
+      const sCard = document.getElementById('sandbox-card');
+      document.getElementById('feedback-box').classList.add('hidden');
+      document.getElementById('next-btn').classList.add('hidden');
+
+      if (mode === 'sandbox') {
+        sBtn.className = 'px-2.5 py-1 rounded-md bg-emerald-600 text-white transition';
+        mBtn.className = 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition';
+        mCard.classList.add('hidden');
+        sCard.classList.remove('hidden');
+        document.getElementById('sql-input').value = 'SELECT * FROM heroes;';
+      } else {
+        mBtn.className = 'px-2.5 py-1 rounded-md bg-indigo-600 text-white transition';
+        sBtn.className = 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition';
+        sCard.classList.add('hidden');
+        mCard.classList.remove('hidden');
+        loadLevel(currentLevelIndex);
+      }
+    }
+
+    function showFeedback(type, message) {
+      const box = document.getElementById('feedback-box');
+      box.classList.remove('hidden', 'bg-emerald-950/60', 'border-emerald-700', 'text-emerald-200', 'bg-rose-950/60', 'border-rose-700', 'text-rose-200', 'bg-amber-950/60', 'border-amber-700', 'text-amber-200');
+      if (type === 'success') {
+        box.classList.add('bg-emerald-950/60', 'border-emerald-700', 'text-emerald-200');
+      } else if (type === 'error') {
+        box.classList.add('bg-rose-950/60', 'border-rose-700', 'text-rose-200');
+      } else {
+        box.classList.add('bg-amber-950/60', 'border-amber-700', 'text-amber-200');
+      }
+      box.textContent = message;
+    }
+
+    function executeCurrentQuery() {
+      const query = document.getElementById('sql-input').value;
+      const resultContainer = document.getElementById('result-container');
+      const resultMeta = document.getElementById('result-meta');
+
+      try {
+        const rows = runMiniSql(query);
+        resultContainer.innerHTML = '<table class="w-full text-left text-xs border-collapse" id="output-table"></table>';
+        renderTable(document.getElementById('output-table'), rows);
+        resultMeta.textContent = `${rows.length} row${rows.length === 1 ? '' : 's'} returned`;
+
+        if (currentMode === 'sandbox') {
+          playTone('win');
+          showFeedback('success', `Sandbox query ran cleanly (${rows.length} row${rows.length === 1 ? '' : 's'} returned).`);
+          return;
+        }
+
+        const lvl = LEVELS[currentLevelIndex];
+        if (resultsMatch(rows, lvl.expected())) {
+          playTone('win');
+          streak += 1;
+          if (!completedLevels.has(lvl.id)) {
+            completedLevels.add(lvl.id);
+            totalXp += lvl.xp;
+          }
+          updateStatsUI();
+          saveProgress();
+          syncPlayerToLeaderboard();
+
+          const isLast = currentLevelIndex === LEVELS.length - 1;
+          showFeedback('success', isLast
+            ? `Boss Defeated! You conquered all ${LEVELS.length} missions (${totalXp} XP, ${streak} streak)!`
+            : `Correct! +${lvl.xp} XP earned. Click "Next Level" to continue.`);
+          if (!isLast) {
+            document.getElementById('next-btn').classList.remove('hidden');
+          }
+          loadLevelDotsOnly();
+        } else {
+          playTone('err');
+          streak = 0;
+          updateStatsUI();
+          saveProgress();
+          showFeedback('warn', 'Your query ran, but the output does not match the mission goal yet. Check your columns, aliases, or clauses!');
+        }
+      } catch (err) {
+        playTone('err');
+        if (currentMode === 'mission') {
+          streak = 0;
+          updateStatsUI();
+          saveProgress();
+        }
+        resultContainer.innerHTML = '<p class="text-xs text-rose-400 italic">Query could not run.</p>';
+        resultMeta.textContent = 'Error';
+        showFeedback('error', err.message);
+      }
+    }
+
+    // ==================== 11. WIRE UP ALL EVENTS ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadUser();
+      loadProgress();
+      renderCharacterProfilesGrid();
+
+      // If user already signed in, go straight to game
+      if (currentUser) {
+        enterGame();
+      }
+
+      // Auth Tabs
+      document.getElementById('auth-tab-signup').addEventListener('click', () => {
+        authMode = 'signup';
+        document.getElementById('auth-tab-signup').className = 'py-2 rounded-lg bg-indigo-600 text-white transition';
+        document.getElementById('auth-tab-login').className = 'py-2 rounded-lg text-slate-400 hover:text-white transition';
+        document.getElementById('signup-name-group').classList.remove('hidden');
+        document.getElementById('signup-email-group').classList.remove('hidden');
+        showAuthError('');
+      });
+
+      document.getElementById('auth-tab-login').addEventListener('click', () => {
+        authMode = 'login';
+        document.getElementById('auth-tab-login').className = 'py-2 rounded-lg bg-indigo-600 text-white transition';
+        document.getElementById('auth-tab-signup').className = 'py-2 rounded-lg text-slate-400 hover:text-white transition';
+        document.getElementById('signup-name-group').classList.add('hidden');
+        document.getElementById('signup-email-group').classList.add('hidden');
+        showAuthError('');
+      });
+
+      // Send OTP
+      document.getElementById('send-otp-btn').addEventListener('click', () => {
+        const name = document.getElementById('auth-name').value.trim();
+        const email = document.getElementById('auth-email').value.trim();
+        const phone = document.getElementById('auth-phone').value.trim();
+        if (authMode === 'signup' && !name) {
+          showAuthError('Please enter your full name to sign up.');
+          return;
+        }
+        if (authMode === 'signup' && (!email || !email.includes('@'))) {
+          showAuthError('Please enter a valid Gmail or email address.');
+          return;
+        }
+        if (phone.replace(/\D/g, '').length < 7) {
+          showAuthError('Please enter a valid phone number.');
+          return;
+        }
+        showAuthError('');
+        generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+        document.getElementById('otp-demo-code').textContent = generatedOtp;
+        document.getElementById('otp-demo-banner').classList.remove('hidden');
+        document.getElementById('otp-input-group').classList.remove('hidden');
+      });
+
+      document.getElementById('autofill-otp-btn').addEventListener('click', () => {
+        if (generatedOtp) {
+          document.getElementById('auth-otp').value = generatedOtp;
+        }
+      });
+
+      // Verify OTP
+      document.getElementById('verify-otp-btn').addEventListener('click', () => {
+        const entered = document.getElementById('auth-otp').value.trim();
+        const phone = document.getElementById('auth-phone').value.trim();
+        const name = document.getElementById('auth-name').value.trim();
+
+        if (!generatedOtp || entered !== generatedOtp) {
+          showAuthError('Invalid OTP. Check the 6-digit code above and try again.');
+          return;
+        }
+        showAuthError('');
+
+        if (authMode === 'login') {
+          let saved = null;
+          try { saved = JSON.parse(localStorage.getItem(KEYS.USER) || 'null'); } catch (e) {}
+          if (saved && saved.phone === phone) {
+            currentUser = saved;
+            enterGame();
+            return;
+          }
+          // If no saved account matches, let them finish creating their character
+        }
+
+        document.getElementById('auth-step-credentials').classList.add('hidden');
+        document.getElementById('auth-step-character').classList.remove('hidden');
+        document.getElementById('char-name-input').value = name || (currentUser ? currentUser.charName : 'Hero');
+      });
+
+      // Character Setup Events
+      document.getElementById('gender-boy-btn').addEventListener('click', () => setGender('boy'));
+      document.getElementById('gender-girl-btn').addEventListener('click', () => setGender('girl'));
+      document.getElementById('char-profiles-grid').addEventListener('click', (e) => {
+        const card = e.target.closest('.char-profile-card');
+        if (card) {
+          selectedProfileId = card.dataset.profileId;
+          renderCharacterProfilesGrid();
+        }
+      });
+
+      document.getElementById('finish-signup-btn').addEventListener('click', () => {
+        const isNewAccount = !currentUser || (document.getElementById('auth-phone').value.trim() && document.getElementById('auth-phone').value.trim() !== currentUser.phone);
+        const name = document.getElementById('auth-name').value.trim() || (currentUser ? currentUser.name : 'Player');
+        const email = document.getElementById('auth-email').value.trim() || (currentUser ? currentUser.email : 'not-provided@gmail.com');
+        const phone = document.getElementById('auth-phone').value.trim() || (currentUser ? currentUser.phone : '0000000000');
+        const charName = document.getElementById('char-name-input').value.trim() || name;
+        const prof = CHARACTER_PROFILES[selectedGender].find(p => p.id === selectedProfileId) || CHARACTER_PROFILES[selectedGender][0];
+
+        currentUser = {
+          name,
+          email,
+          phone,
+          gender: selectedGender,
+          charName,
+          profileId: prof.id,
+          avatar: prof.avatar,
+          profileTitle: prof.title
+        };
+        saveUser();
+        if (isNewAccount) {
+          recordAdminSignupNotification(currentUser);
+        }
+        enterGame();
+      });
+
+      // Leaderboard Modal
+      document.getElementById('leaderboard-btn').addEventListener('click', async () => {
+        syncPlayerToLeaderboard();
+        renderLeaderboardModal();
+        document.getElementById('leaderboard-modal').classList.remove('hidden');
+        const cloud = await fetchCloudLeaderboard();
+        if (cloud && Array.isArray(cloud.entries) && cloud.entries.length > 0) {
+          const lb = loadDailyLeaderboard();
+          lb.entries = cloud.entries;
+          saveDailyLeaderboard(lb);
+          renderLeaderboardModal();
+        }
+      });
+      document.getElementById('close-leaderboard-btn').addEventListener('click', () => {
+        document.getElementById('leaderboard-modal').classList.add('hidden');
+      });
+      document.getElementById('simulate-new-day-btn').addEventListener('click', () => {
+        const lb = loadDailyLeaderboard();
+        lb.entries = lb.entries.map(e => ({ ...e, xp: 0 }));
+        saveDailyLeaderboard(lb);
+        totalXp = 0;
+        saveProgress();
+        updateStatsUI();
+        renderLeaderboardModal();
+      });
+
+      // Profile Modal
+      document.getElementById('profile-pill-btn').addEventListener('click', () => {
+        if (!currentUser) return;
+        document.getElementById('modal-avatar').textContent = currentUser.avatar;
+        document.getElementById('modal-char-name').textContent = currentUser.charName;
+        document.getElementById('modal-char-meta').textContent = `${currentUser.gender === 'girl' ? 'Girl' : 'Boy'} · ${currentUser.profileTitle}`;
+        document.getElementById('modal-phone').textContent = currentUser.phone;
+        document.getElementById('modal-email').textContent = currentUser.email || '';
+        document.getElementById('edit-full-name').value = currentUser.name || '';
+        document.getElementById('edit-char-name').value = currentUser.charName || '';
+        document.getElementById('profile-save-msg').classList.add('hidden');
+        document.getElementById('profile-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('save-names-btn').addEventListener('click', () => {
+        if (!currentUser) return;
+        const newFull = document.getElementById('edit-full-name').value.trim();
+        const newChar = document.getElementById('edit-char-name').value.trim();
+        if (newFull) currentUser.name = newFull;
+        if (newChar) currentUser.charName = newChar;
+        saveUser();
+        syncPlayerToLeaderboard();
+        document.getElementById('header-char-name').textContent = currentUser.charName;
+        document.getElementById('modal-char-name').textContent = currentUser.charName;
+        document.getElementById('profile-save-msg').classList.remove('hidden');
+      });
+
+      document.getElementById('admin-log-btn').addEventListener('click', () => {
+        renderAdminModal();
+        document.getElementById('admin-modal').classList.remove('hidden');
+      });
+      document.getElementById('close-admin-btn').addEventListener('click', () => {
+        document.getElementById('admin-modal').classList.add('hidden');
+      });
+      document.getElementById('save-admin-email-btn').addEventListener('click', () => {
+        const val = document.getElementById('admin-email-input').value.trim();
+        if (val && val.includes('@')) {
+          saveAdminEmail(val);
+          renderAdminModal();
+        }
+      });
+      document.getElementById('save-script-url-btn').addEventListener('click', () => {
+        const val = document.getElementById('script-url-input').value.trim();
+        saveScriptUrl(val);
+        document.getElementById('script-url-status').classList.remove('hidden');
+      });
+      document.getElementById('close-profile-btn').addEventListener('click', () => {
+        document.getElementById('profile-modal').classList.add('hidden');
+      });
+      document.getElementById('edit-character-btn').addEventListener('click', () => {
+        document.getElementById('profile-modal').classList.add('hidden');
+        document.getElementById('app-shell').classList.add('hidden');
+        document.getElementById('auth-screen').classList.remove('hidden');
+        document.getElementById('auth-step-credentials').classList.add('hidden');
+        document.getElementById('auth-step-character').classList.remove('hidden');
+        setGender(currentUser.gender || 'boy');
+        selectedProfileId = currentUser.profileId;
+        renderCharacterProfilesGrid();
+        document.getElementById('char-name-input').value = currentUser.charName;
+      });
+      document.getElementById('logout-btn').addEventListener('click', () => {
+        document.getElementById('profile-modal').classList.add('hidden');
+        document.getElementById('app-shell').classList.add('hidden');
+        document.getElementById('auth-screen').classList.remove('hidden');
+        document.getElementById('auth-step-character').classList.add('hidden');
+        document.getElementById('auth-step-credentials').classList.remove('hidden');
+        document.getElementById('otp-demo-banner').classList.add('hidden');
+        document.getElementById('otp-input-group').classList.add('hidden');
+        document.getElementById('auth-otp').value = '';
+        generatedOtp = null;
+      });
+
+      // Game Events
+      document.getElementById('step-learn-btn').addEventListener('click', () => setMissionStep('learn'));
+      document.getElementById('step-practice-btn').addEventListener('click', () => setMissionStep('practice'));
+      document.getElementById('start-challenge-btn').addEventListener('click', () => setMissionStep('practice'));
+      document.getElementById('review-lesson-btn').addEventListener('click', () => setMissionStep('learn'));
+
+      document.getElementById('tab-heroes').addEventListener('click', () => switchPreviewTable('heroes'));
+      document.getElementById('tab-kingdoms').addEventListener('click', () => switchPreviewTable('kingdoms'));
+      document.getElementById('tab-quests').addEventListener('click', () => switchPreviewTable('quests'));
+
+      document.getElementById('mode-mission-btn').addEventListener('click', () => setMode('mission'));
+      document.getElementById('mode-sandbox-btn').addEventListener('click', () => setMode('sandbox'));
+
+      document.getElementById('cheatsheet-btn').addEventListener('click', () => {
+        document.getElementById('cheatsheet-panel').classList.toggle('hidden');
+      });
+      document.getElementById('close-cheatsheet-btn').addEventListener('click', () => {
+        document.getElementById('cheatsheet-panel').classList.add('hidden');
+      });
+
+      document.querySelectorAll('.sandbox-sample').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById('sql-input').value = btn.dataset.sample;
+          executeCurrentQuery();
+        });
+      });
+
+      document.getElementById('run-btn').addEventListener('click', executeCurrentQuery);
+      document.getElementById('sql-input').addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          executeCurrentQuery();
+        }
+      });
+
+      document.getElementById('next-btn').addEventListener('click', () => {
+        if (currentLevelIndex < LEVELS.length - 1) {
+          loadLevel(currentLevelIndex + 1);
+        }
+      });
+
+      document.getElementById('hint-btn').addEventListener('click', () => {
+        document.getElementById('hint-box').classList.toggle('hidden');
+      });
+
+      document.getElementById('reset-btn').addEventListener('click', () => {
+        document.getElementById('sql-input').value = LEVELS[currentLevelIndex].starter;
+        document.getElementById('feedback-box').classList.add('hidden');
+      });
+
+      document.getElementById('clear-progress-btn').addEventListener('click', () => {
+        totalXp = 0;
+        streak = 0;
+        completedLevels = new Set();
+        try { localStorage.removeItem(KEYS.PROGRESS); } catch (e) {}
+        updateStatsUI();
+        syncPlayerToLeaderboard();
+        setMode('mission');
+        loadLevel(0);
+        showFeedback('warn', 'Progress reset! Starting fresh from Level 1.');
+      });
+
+      document.getElementById('mute-btn').addEventListener('click', (e) => {
+        soundEnabled = !soundEnabled;
+        e.target.textContent = soundEnabled ? 'Sound: On' : 'Sound: Off';
+      });
+
+      document.getElementById('level-dots').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-idx]');
+        if (btn) {
+          loadLevel(Number(btn.dataset.idx));
+        }
+      });
+    });
+  </script>
+
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
